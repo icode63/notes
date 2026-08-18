@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Проверка синтаксиса
+      - name: Check syntax
+        run: python -m py_compile app.py
+
+      # Проверка стиля
+      - name: Lint code
+        run: |
+          pip install ruff
+          ruff check app.py
+
+      # Интеграционный тест: запускаем и проверяем healthz
+      - name: Test service response
+        run: |
+          # Запускаем в фоне
+          PORT=8080 python app.py &
+          
+          # Ждем до 10 секунд, пока сервис поднимется
+          for i in {1..10}; do
+            if curl -f http://localhost:8080/healthz > /dev/null 2>&1; then
+              echo "✅ Healthcheck passed!"
+              break
+            fi
+            echo "⏳ Waiting for service to start..."
+            sleep 1
+          done
+          
+          # Если так и не ответил — фейлим пайплайн
+          if ! curl -f http://localhost:8080/healthz > /dev/null 2>&1; then
+            echo "❌ Service failed to start"
+            exit 1
+          fi
+          
+          # Убиваем процесс
+          pkill -f "python app.py" || true

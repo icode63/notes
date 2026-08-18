@@ -1,3 +1,4 @@
+deploy/
 notes.txt
 *.log
 __pycache__/
